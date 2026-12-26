@@ -143,8 +143,10 @@ button {
   gap: 8px;
 }
 
-.topbar__desktop-add {
-  display: none;
+.sidebar__desktop-add {
+  display: none !important;
+  width: 100%;
+  margin-bottom: 10px;
 }
 
 .lang-toggle {
@@ -1713,10 +1715,8 @@ button {
     padding: 0 20px;
   }
 
-  .topbar__desktop-add {
-    display: inline-flex;
-    height: 36px;
-    padding: 0 14px;
+  .sidebar__desktop-add {
+    display: inline-flex !important;
   }
 
   .mobile-dock,

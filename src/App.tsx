@@ -357,15 +357,6 @@ export const App: React.FC = () => {
         <div className="topbar__actions">
           <button
             type="button"
-            className="btn-ink topbar__desktop-add"
-            onClick={() => handleOpenAdd()}
-          >
-            <Plus size={16} />
-            <span>{t.addItem}</span>
-          </button>
-
-          <button
-            type="button"
             className="lang-toggle"
             onClick={() => handleChangeLang(lang === 'pl' ? 'en' : 'pl')}
             title="PL / EN"
@@ -402,7 +393,17 @@ export const App: React.FC = () => {
       {/* Main split workspace: sidebar on desktop, tab-switched on mobile */}
       <main className="workspace">
         <aside className={`sidebar-panel ${activeTab === 'list' ? 'sidebar-panel--mobile-open' : ''}`}>
-          <div className="sidebar-panel__filters">{renderFilterBar()}</div>
+          <div className="sidebar-panel__filters">
+            <button
+              type="button"
+              className="btn-ink sidebar__desktop-add"
+              onClick={() => handleOpenAdd()}
+            >
+              <Plus size={16} />
+              <span>{t.addItem}</span>
+            </button>
+            {renderFilterBar()}
+          </div>
           <div className="sidebar-panel__scroll">{renderItemList()}</div>
         </aside>
 
