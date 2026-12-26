@@ -178,18 +178,24 @@ export const App: React.FC = () => {
     setFormOpen(true);
   };
 
-  const handleSaveItem = async (item: LeftItem) => {
-    await saveItem(item);
-    await refreshItems();
+  const sortItems = useCallback((list: LeftItem[]) => {
+    return [...list].sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, []);
+
+  const handleSaveItem = useCallback(async (item: LeftItem) => {
+    setItems((prev) => sortItems([item, ...prev.filter((i) => i.id !== item.id)]));
     setHighlightedItemId(item.id);
     setFocusTarget({ lat: item.lat, lng: item.lng, seq: Date.now() });
-    // Ensure saved item is visible under current filter
     if (statusFilter === 'taken' && item.status === 'active') {
       setStatusFilter('active');
     }
-  };
+    await saveItem(item);
+  }, [sortItems, statusFilter]);
 
-  const handleQuantityDelta = async (item: LeftItem, delta: number) => {
+  const handleQuantityDelta = useCallback(async (item: LeftItem, delta: number) => {
     const nextQty = Math.max(1, item.quantity + delta);
     if (nextQty === item.quantity) return;
     const updated: LeftItem = {
@@ -197,11 +203,11 @@ export const App: React.FC = () => {
       quantity: nextQty,
       updatedAt: new Date().toISOString(),
     };
+    setItems((prev) => prev.map((i) => (i.id === item.id ? updated : i)));
     await saveItem(updated);
-    await refreshItems();
-  };
+  }, []);
 
-  const handleToggleStatus = async (item: LeftItem) => {
+  const handleToggleStatus = useCallback(async (item: LeftItem) => {
     const nextStatus = item.status === 'active' ? 'taken' : 'active';
     const now = new Date().toISOString();
     const updated: LeftItem = {
@@ -210,15 +216,15 @@ export const App: React.FC = () => {
       takenAt: nextStatus === 'taken' ? now : undefined,
       updatedAt: now,
     };
+    setItems((prev) => sortItems(prev.map((i) => (i.id === item.id ? updated : i))));
     await saveItem(updated);
-    await refreshItems();
-  };
+  }, [sortItems]);
 
-  const handleDeleteItem = async (item: LeftItem) => {
+  const handleDeleteItem = useCallback(async (item: LeftItem) => {
     if (!window.confirm(t.deleteConfirm)) return;
+    setItems((prev) => prev.filter((i) => i.id !== item.id));
     await deleteItem(item.id);
-    await refreshItems();
-  };
+  }, [t.deleteConfirm]);
 
   const handleShowOnMap = (item: LeftItem) => {
     setActiveTab('map');

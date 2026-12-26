@@ -83,6 +83,7 @@ export async function importItemsMerge(incoming: LeftItem[]): Promise<number> {
           lat: raw.lat,
           lng: raw.lng,
           photoDataUrl: typeof raw.photoDataUrl === 'string' ? raw.photoDataUrl : undefined,
+          thumbDataUrl: typeof raw.thumbDataUrl === 'string' ? raw.thumbDataUrl : undefined,
           createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
           updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
         };

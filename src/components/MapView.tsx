@@ -118,6 +118,8 @@ export const MapView: React.FC<MapViewProps> = ({
       zoom: 6,
       zoomControl: false,
       attributionControl: true,
+      preferCanvas: true,
+      fadeAnimation: false,
     });
 
     L.tileLayer(OSM_TILE_URL, {

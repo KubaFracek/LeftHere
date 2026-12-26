@@ -248,8 +248,7 @@ button {
   left: 10px;
   right: 10px;
   z-index: 450;
-  background: rgba(236, 233, 223, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(236, 233, 223, 0.97);
   border: 1px solid var(--border-strong);
   padding: 8px 10px;
   box-shadow: var(--shadow-card);
@@ -652,9 +651,11 @@ button {
   background: var(--moonstone);
 }
 
-/* Genuine OpenStreetMap styled in Moonstone / Night Ink */
+/* Genuine OpenStreetMap styled in Moonstone / Night Ink (GPU-promoted for smooth iOS panning) */
 .osm-mono .leaflet-tile-pane {
-  filter: grayscale(100%) contrast(1.07) sepia(14%) brightness(0.97);
+  filter: grayscale(100%) sepia(14%);
+  will-change: transform;
+  transform: translateZ(0);
 }
 
 .osm-color .leaflet-tile-pane {
@@ -1068,8 +1069,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: rgba(18, 18, 18, 0.56);
-  backdrop-filter: blur(3px);
+  background: rgba(18, 18, 18, 0.62);
   display: flex;
   align-items: flex-end;
   justify-content: center;

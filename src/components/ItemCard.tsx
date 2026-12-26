@@ -27,7 +27,7 @@ interface ItemCardProps {
   onOpenPhoto?: (item: LeftItem) => void;
 }
 
-export const ItemCard: React.FC<ItemCardProps> = ({
+export const ItemCard: React.FC<ItemCardProps> = React.memo(({
   item,
   t,
   isHighlighted = false,
@@ -40,6 +40,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   onOpenPhoto,
 }) => {
   const isTaken = item.status === 'taken';
+  const previewSrc = item.thumbDataUrl || item.photoDataUrl;
 
   return (
     <article
@@ -48,16 +49,16 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       } ${compact ? 'item-card--compact' : ''}`}
     >
       <div className="item-card__main">
-        {/* Left swatch: Photo or Minimalist Monochrome placeholder */}
+        {/* Left swatch: Fast 5KB thumbnail or Minimalist Monochrome placeholder */}
         <button
           type="button"
-          className={`item-card__thumb ${item.photoDataUrl ? 'item-card__thumb--clickable' : ''}`}
-          onClick={() => item.photoDataUrl && onOpenPhoto?.(item)}
-          disabled={!item.photoDataUrl}
+          className={`item-card__thumb ${previewSrc ? 'item-card__thumb--clickable' : ''}`}
+          onClick={() => previewSrc && onOpenPhoto?.(item)}
+          disabled={!previewSrc}
           aria-label={item.name}
         >
-          {item.photoDataUrl ? (
-            <img src={item.photoDataUrl} alt={item.name} loading="lazy" />
+          {previewSrc ? (
+            <img src={previewSrc} alt={item.name} loading="lazy" decoding="async" />
           ) : (
             <div className="item-card__thumb-empty">
               <ImageOff size={18} strokeWidth={1.6} />
@@ -163,4 +164,4 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       </div>
     </article>
   );
-};
+});

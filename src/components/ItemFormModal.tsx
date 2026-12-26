@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Language, LeftItem, MapStyle, PlaceSuggestion } from '../types';
 import { Translations } from '../i18n';
-import { compressImageFile, formatCoords } from '../imageUtils';
+import { compressImageWithThumb, formatCoords } from '../imageUtils';
 import { reverseGeocode, searchPlaces } from '../geocoding';
 
 interface ItemFormModalProps {
@@ -61,6 +61,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
   const [dateLeft, setDateLeft] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [thumbDataUrl, setThumbDataUrl] = useState<string | undefined>(undefined);
   const [compressing, setCompressing] = useState(false);
 
   const [lat, setLat] = useState<number | null>(null);
@@ -119,6 +120,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       setDateLeft(editingItem.dateLeft);
       setNote(editingItem.note);
       setPhotoDataUrl(editingItem.photoDataUrl);
+      setThumbDataUrl(editingItem.thumbDataUrl);
       setLat(editingItem.lat);
       setLng(editingItem.lng);
       setPlaceName(editingItem.placeName);
@@ -129,6 +131,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       setDateLeft(new Date().toISOString().slice(0, 10));
       setNote('');
       setPhotoDataUrl(undefined);
+      setThumbDataUrl(undefined);
       if (prefillLocation) {
         setLat(prefillLocation.lat);
         setLng(prefillLocation.lng);
@@ -381,8 +384,9 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     if (!file) return;
     setCompressing(true);
     try {
-      const compressed = await compressImageFile(file);
+      const { photoDataUrl: compressed, thumbDataUrl: thumb } = await compressImageWithThumb(file);
       setPhotoDataUrl(compressed);
+      setThumbDataUrl(thumb);
     } catch {
       // Keep previous photo on failure
     } finally {
@@ -416,6 +420,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       lat,
       lng,
       photoDataUrl,
+      thumbDataUrl,
       createdAt: editingItem?.createdAt ?? now,
       updatedAt: now,
     };
@@ -487,7 +492,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                   <button
                     type="button"
                     className="btn-outline-sm btn-outline-sm--danger"
-                    onClick={() => setPhotoDataUrl(undefined)}
+                    onClick={() => {
+                      setPhotoDataUrl(undefined);
+                      setThumbDataUrl(undefined);
+                    }}
                     aria-label={t.removePhoto}
                   >
                     <Trash2 size={14} />

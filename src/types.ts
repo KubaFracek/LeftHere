@@ -17,6 +17,7 @@ export interface LeftItem {
   lat: number;
   lng: number;
   photoDataUrl?: string;
+  thumbDataUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
