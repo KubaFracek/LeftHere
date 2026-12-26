@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Map as MapIcon,
   List as ListIcon,
@@ -35,9 +35,16 @@ import {
 import { HalftoneEmptyIllustration, HalftoneOrb } from './components/HalftoneArtwork';
 import { MapView, buildClusters } from './components/MapView';
 import { ItemCard } from './components/ItemCard';
-import { ItemFormModal } from './components/ItemFormModal';
-import { SettingsModal } from './components/SettingsModal';
-import { Lightbox } from './components/Lightbox';
+
+const ItemFormModal = lazy(() =>
+  import('./components/ItemFormModal').then((m) => ({ default: m.ItemFormModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const Lightbox = lazy(() =>
+  import('./components/Lightbox').then((m) => ({ default: m.Lightbox }))
+);
 
 export const App: React.FC = () => {
   const [items, setItems] = useState<LeftItem[]>([]);
@@ -462,37 +469,45 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
-      {/* Modals */}
-      <ItemFormModal
-        isOpen={formOpen}
-        editingItem={editingItem}
-        prefillLocation={prefillLocation}
-        existingItems={items}
-        lang={lang}
-        mapStyle={mapStyle}
-        t={t}
-        onClose={() => setFormOpen(false)}
-        onSave={handleSaveItem}
-      />
+      {/* Lazy-loaded Modals (zero initial parse cost) */}
+      <Suspense fallback={null}>
+        {formOpen && (
+          <ItemFormModal
+            isOpen={formOpen}
+            editingItem={editingItem}
+            prefillLocation={prefillLocation}
+            existingItems={items}
+            lang={lang}
+            mapStyle={mapStyle}
+            t={t}
+            onClose={() => setFormOpen(false)}
+            onSave={handleSaveItem}
+          />
+        )}
 
-      <SettingsModal
-        isOpen={settingsOpen}
-        lang={lang}
-        mapStyle={mapStyle}
-        items={items}
-        t={t}
-        canInstallPwa={Boolean(installPrompt)}
-        isStandalone={isStandalone}
-        isIos={isIos}
-        onTriggerInstallPwa={handleTriggerInstallPwa}
-        onChangeLang={handleChangeLang}
-        onChangeMapStyle={handleChangeMapStyle}
-        onImportItems={handleImportItems}
-        onClearArchive={handleClearArchive}
-        onClose={() => setSettingsOpen(false)}
-      />
+        {settingsOpen && (
+          <SettingsModal
+            isOpen={settingsOpen}
+            lang={lang}
+            mapStyle={mapStyle}
+            items={items}
+            t={t}
+            canInstallPwa={Boolean(installPrompt)}
+            isStandalone={isStandalone}
+            isIos={isIos}
+            onTriggerInstallPwa={handleTriggerInstallPwa}
+            onChangeLang={handleChangeLang}
+            onChangeMapStyle={handleChangeMapStyle}
+            onImportItems={handleImportItems}
+            onClearArchive={handleClearArchive}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
 
-      <Lightbox item={lightboxItem} t={t} onClose={() => setLightboxItem(null)} />
+        {lightboxItem && (
+          <Lightbox item={lightboxItem} t={t} onClose={() => setLightboxItem(null)} />
+        )}
+      </Suspense>
     </div>
   );
 };

@@ -79,6 +79,11 @@ function createPinIcon(cluster: LocationCluster, isSelected: boolean): L.DivIcon
   });
 }
 
+const TILE_MONO_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+const TILE_COLOR_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const TILE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>';
+
 export const MapView: React.FC<MapViewProps> = ({
   items,
   mapStyle,
@@ -96,6 +101,7 @@ export const MapView: React.FC<MapViewProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const hasFittedInitial = useRef(false);
 
@@ -105,7 +111,7 @@ export const MapView: React.FC<MapViewProps> = ({
     [clusters, selectedClusterKey]
   );
 
-  // Initialize Leaflet OpenStreetMap once
+  // Initialize Leaflet OpenStreetMap once with fast CDN tiles
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -116,9 +122,14 @@ export const MapView: React.FC<MapViewProps> = ({
       attributionControl: true,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+    const tiles = L.tileLayer(mapStyle === 'mono' ? TILE_MONO_URL : TILE_COLOR_URL, {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2,
+      crossOrigin: true,
+      attribution: TILE_ATTRIBUTION,
     }).addTo(map);
 
     const layer = L.layerGroup().addTo(map);
@@ -128,6 +139,7 @@ export const MapView: React.FC<MapViewProps> = ({
     });
 
     mapRef.current = map;
+    tileLayerRef.current = tiles;
     markersLayerRef.current = layer;
 
     const resizeObs = new ResizeObserver(() => {
@@ -139,9 +151,17 @@ export const MapView: React.FC<MapViewProps> = ({
       resizeObs.disconnect();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       markersLayerRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onSelectClusterKey]);
+
+  // Swap tile URL cleanly when toggling Mono / Color
+  useEffect(() => {
+    if (!tileLayerRef.current) return;
+    tileLayerRef.current.setUrl(mapStyle === 'mono' ? TILE_MONO_URL : TILE_COLOR_URL);
+  }, [mapStyle]);
 
   // Sync markers whenever clusters or selection changes
   useEffect(() => {
