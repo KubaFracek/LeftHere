@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'lefthere-shell-v5';
-const TILE_CACHE = 'lefthere-tiles-v1';
+const SHELL_CACHE = 'lefthere-shell-v6';
+const TILE_CACHE = 'lefthere-tiles-v2';
 const MAX_CACHED_TILES = 280;
 
 const PRECACHE_URLS = [
@@ -12,10 +12,7 @@ const PRECACHE_URLS = [
   './apple-touch-icon.png',
 ];
 
-const TILE_HOSTS = [
-  'basemaps.cartocdn.com',
-  'tile.openstreetmap.org',
-];
+const TILE_HOSTS = ['tile.openstreetmap.org'];
 
 function isTileRequest(url) {
   return TILE_HOSTS.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));

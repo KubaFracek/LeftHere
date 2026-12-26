@@ -202,19 +202,12 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
       zoomControl: true,
     });
 
-    const tileUrl =
-      mapStyle === 'mono'
-        ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-
-    L.tileLayer(tileUrl, {
-      subdomains: 'abcd',
-      maxZoom: 20,
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
       updateWhenIdle: true,
       updateWhenZooming: false,
       keepBuffer: 2,
-      crossOrigin: true,
-      attribution: '&copy; OSM &copy; CARTO',
+      attribution: '&copy; OSM',
     }).addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {

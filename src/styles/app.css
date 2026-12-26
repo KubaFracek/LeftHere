@@ -652,9 +652,9 @@ button {
   background: var(--moonstone);
 }
 
-/* Fast CDN OpenStreetMap (CARTO Positron) tinted subtly to Moonstone / Night Ink */
+/* Genuine OpenStreetMap styled in Moonstone / Night Ink */
 .osm-mono .leaflet-tile-pane {
-  filter: sepia(16%) contrast(1.06) brightness(0.96);
+  filter: grayscale(100%) contrast(1.07) sepia(14%) brightness(0.97);
 }
 
 .osm-color .leaflet-tile-pane {
