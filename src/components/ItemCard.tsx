@@ -87,6 +87,10 @@ export const ItemCard: React.FC<ItemCardProps> = ({
             </span>
           </div>
 
+          {!compact && item.address && (
+            <div className="item-card__region">{item.address}</div>
+          )}
+
           {!compact && (
             <div className="item-card__coords">{formatCoords(item.lat, item.lng)}</div>
           )}

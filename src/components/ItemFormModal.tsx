@@ -70,8 +70,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [searching, setSearching] = useState(false);
   const [searchAttempted, setSearchAttempted] = useState(false);
+  const [usedFullOsm, setUsedFullOsm] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -85,11 +87,16 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
 
   // Deduplicated recent places for 1-tap reuse
   const recentPlaces = useMemo(() => {
-    const seen = new Map<string, { placeName: string; lat: number; lng: number }>();
+    const seen = new Map<string, { placeName: string; address?: string; lat: number; lng: number }>();
     for (const item of existingItems) {
-      const key = item.placeName.trim().toLowerCase();
-      if (key && !seen.has(key)) {
-        seen.set(key, { placeName: item.placeName, lat: item.lat, lng: item.lng });
+      const key = `${item.placeName.trim().toLowerCase()}_${item.lat.toFixed(2)}_${item.lng.toFixed(2)}`;
+      if (item.placeName.trim() && !seen.has(key)) {
+        seen.set(key, {
+          placeName: item.placeName,
+          address: item.address,
+          lat: item.lat,
+          lng: item.lng,
+        });
       }
       if (seen.size >= 6) break;
     }
@@ -101,8 +108,10 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     if (!isOpen) return;
     setErrorMsg(null);
     setSuggestions([]);
+    setActiveSuggestionIdx(-1);
     setSearchQuery('');
     setSearchAttempted(false);
+    setUsedFullOsm(false);
 
     if (editingItem) {
       setName(editingItem.name);
@@ -223,28 +232,34 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  // Debounced Nominatim search
+  // Fast type-ahead hybrid autocomplete (Open-Meteo + OpenStreetMap Nominatim)
   useEffect(() => {
     if (!isOpen) return;
     const trimmed = searchQuery.trim();
-    if (trimmed.length < 2) {
+    const hasCjk = /[\u3400-\u9fff\uf900-\ufaff]/.test(trimmed);
+    if (!trimmed || (!hasCjk && trimmed.length < 2)) {
       setSuggestions([]);
+      setActiveSuggestionIdx(-1);
       setSearchAttempted(false);
+      setUsedFullOsm(false);
       return;
     }
 
     const controller = new AbortController();
+    setUsedFullOsm(false);
     const timer = window.setTimeout(async () => {
       setSearching(true);
       try {
-        const results = await searchPlaces(trimmed, lang, controller.signal);
+        const results = await searchPlaces(trimmed, lang, controller.signal, false);
         if (!controller.signal.aborted) {
           setSuggestions(results);
+          setActiveSuggestionIdx(results.length > 0 ? 0 : -1);
           setSearchAttempted(true);
         }
       } catch {
         if (!controller.signal.aborted) {
           setSuggestions([]);
+          setActiveSuggestionIdx(-1);
           setSearchAttempted(true);
         }
       } finally {
@@ -252,7 +267,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
           setSearching(false);
         }
       }
-    }, 420);
+    }, 220);
 
     return () => {
       window.clearTimeout(timer);
@@ -264,32 +279,75 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     setLat(s.lat);
     setLng(s.lng);
     setPlaceName(s.shortName);
-    setAddress(s.displayName);
+    setAddress(s.subtitle);
     setSearchQuery('');
     setSuggestions([]);
+    setActiveSuggestionIdx(-1);
     setSearchAttempted(false);
+    setUsedFullOsm(false);
     setErrorMsg(null);
     placePinOnMap(s.lat, s.lng, true);
   };
 
-  const handleManualSearchSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearchMoreOsm = async () => {
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
     setSearching(true);
+    setUsedFullOsm(true);
     try {
-      const results = await searchPlaces(trimmed, lang);
+      const results = await searchPlaces(trimmed, lang, undefined, true);
       setSuggestions(results);
+      setActiveSuggestionIdx(results.length > 0 ? 0 : -1);
       setSearchAttempted(true);
-      if (results.length === 1) {
-        handleSelectSuggestion(results[0]);
-      }
     } catch {
       setSuggestions([]);
-      setSearchAttempted(true);
     } finally {
       setSearching(false);
     }
+  };
+
+  const handleSearchKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      if (suggestions.length > 0) {
+        e.preventDefault();
+        setActiveSuggestionIdx((prev) => (prev + 1) % suggestions.length);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (suggestions.length > 0) {
+        e.preventDefault();
+        setActiveSuggestionIdx((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      setSuggestions([]);
+      setActiveSuggestionIdx(-1);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (suggestions.length > 0 && activeSuggestionIdx >= 0 && suggestions[activeSuggestionIdx]) {
+        handleSelectSuggestion(suggestions[activeSuggestionIdx]);
+        return;
+      }
+      await handleSearchMoreOsm();
+    }
+  };
+
+  const renderHighlightedName = (text: string) => {
+    const q = searchQuery.trim();
+    if (!q) return text;
+    const idx = text.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return text;
+    return (
+      <>
+        {text.slice(0, idx)}
+        <mark className="suggestion-mark">{text.slice(idx, idx + q.length)}</mark>
+        {text.slice(idx + q.length)}
+      </>
+    );
   };
 
   const handleUseGps = () => {
@@ -562,15 +620,29 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                   className="text-input text-input--with-icon"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handleManualSearchSubmit(e);
-                    }
-                  }}
+                  onKeyDown={handleSearchKeyDown}
                   placeholder={t.searchPlacePlaceholder}
                   autoComplete="off"
+                  role="combobox"
+                  aria-expanded={suggestions.length > 0}
+                  aria-autocomplete="list"
                 />
-                {searching && <Loader2 size={15} className="place-search-box__spin spin" />}
+                {searching ? (
+                  <Loader2 size={15} className="place-search-box__spin spin" />
+                ) : searchQuery ? (
+                  <button
+                    type="button"
+                    className="place-search-box__clear"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSuggestions([]);
+                      setSearchAttempted(false);
+                    }}
+                    aria-label={t.close}
+                  >
+                    <X size={14} />
+                  </button>
+                ) : null}
               </div>
 
               <button
@@ -585,26 +657,53 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
               </button>
             </div>
 
-            {/* Nominatim search suggestions */}
-            {(suggestions.length > 0 || (searchAttempted && !searching && searchQuery.trim().length >= 2)) && (
-              <div className="suggestions-list">
+            {/* Structured autocomplete suggestions (powiat, gmina, voivodeship, China, worldwide) */}
+            {(suggestions.length > 0 || (searchAttempted && !searching && searchQuery.trim().length > 0)) && (
+              <div className="suggestions-list" role="listbox">
                 {suggestions.length === 0 ? (
                   <div className="suggestions-empty">{t.noPlaceResults}</div>
                 ) : (
-                  suggestions.map((s) => (
+                  suggestions.map((s, idx) => (
                     <button
                       key={s.id}
                       type="button"
-                      className="suggestion-item"
+                      role="option"
+                      aria-selected={idx === activeSuggestionIdx}
+                      className={`suggestion-item ${
+                        idx === activeSuggestionIdx ? 'suggestion-item--active' : ''
+                      }`}
+                      onMouseEnter={() => setActiveSuggestionIdx(idx)}
                       onClick={() => handleSelectSuggestion(s)}
                     >
-                      <MapPin size={14} />
-                      <div>
-                        <strong>{s.shortName}</strong>
-                        <span>{s.displayName}</span>
+                      <MapPin size={14} className="suggestion-item__pin" />
+                      <div className="suggestion-item__content">
+                        <div className="suggestion-item__head">
+                          <strong>{renderHighlightedName(s.shortName)}</strong>
+                          <div className="suggestion-item__badges">
+                            {s.regionBadge && (
+                              <span className="suggestion-badge">{s.regionBadge}</span>
+                            )}
+                            {s.countryCode && (
+                              <span className="suggestion-cc">{s.countryCode}</span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="suggestion-item__sub">{s.subtitle}</span>
                       </div>
                     </button>
                   ))
+                )}
+
+                {!usedFullOsm && searchQuery.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    className="suggestions-more-btn"
+                    onClick={handleSearchMoreOsm}
+                    disabled={searching}
+                  >
+                    <Search size={12} />
+                    <span>{t.searchMoreOsm}</span>
+                  </button>
                 )}
               </div>
             )}
@@ -616,7 +715,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                 <div className="recent-places__chips">
                   {recentPlaces.map((rp) => (
                     <button
-                      key={rp.placeName}
+                      key={`${rp.placeName}_${rp.lat}`}
                       type="button"
                       className={`chip-sm ${
                         placeName.toLowerCase() === rp.placeName.toLowerCase() ? 'chip-sm--active' : ''
@@ -625,6 +724,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                         setLat(rp.lat);
                         setLng(rp.lng);
                         setPlaceName(rp.placeName);
+                        setAddress(rp.address);
                         setErrorMsg(null);
                         placePinOnMap(rp.lat, rp.lng, true);
                       }}
@@ -656,6 +756,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
                   onChange={(e) => setPlaceName(e.target.value)}
                   placeholder={t.placeNamePlaceholder}
                 />
+                {address && <span className="selected-region-hint">{address}</span>}
               </div>
 
               <div className="field">
