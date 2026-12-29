@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Language, LeftItem, MapStyle, PlaceSuggestion } from '../types';
 import { Translations } from '../i18n';
-import { compressImageWithThumb, formatCoords } from '../imageUtils';
+import { compressImageWithThumb, formatCoords, safeRandomId } from '../imageUtils';
 import { reverseGeocode, searchPlaces } from '../geocoding';
 
 interface ItemFormModalProps {
@@ -408,7 +408,7 @@ export const ItemFormModal: React.FC<ItemFormModalProps> = ({
     setSaving(true);
     const now = new Date().toISOString();
     const item: LeftItem = {
-      id: editingItem?.id ?? crypto.randomUUID(),
+      id: editingItem?.id ?? safeRandomId(),
       name: name.trim(),
       quantity: Math.max(1, Number(quantity) || 1),
       note: note.trim(),

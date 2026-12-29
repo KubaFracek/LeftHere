@@ -100,7 +100,11 @@ export const ShareMapModal: React.FC<ShareMapModalProps> = ({
   const handleNativeShare = async () => {
     if (!activeSharedMap) return;
     const roleLabel = effectiveInviteRole === 'editor' ? t.roleEditor : t.roleViewer;
-    const text = t.shareMessageText(activeSharedMap.name, roleLabel);
+    const codeHint =
+      effectiveInviteRole === 'editor' && activeSharedMap.editCode
+        ? `\nCode: ${activeSharedMap.editCode}`
+        : '';
+    const text = `${t.shareMessageText(activeSharedMap.name, roleLabel)}${codeHint}`;
 
     if (navigator.share) {
       try {

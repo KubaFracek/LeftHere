@@ -227,9 +227,20 @@ export class SharedRoomClient {
   private sockets = new Map<string, WebSocket>();
   private openRelays = new Set<string>();
   private reconnectTimers = new Map<string, number>();
+  private pendingOutbox = new Map<string, NostrEvent>(); // keyed by d-tag so newer edits overwrite queued older ones
   private closed = false;
   private lastCreatedAt = 0;
   private subId = `lh_${Math.random().toString(36).slice(2, 9)}`;
+
+  private onOnline = () => {
+    if (!this.closed) this.recoverConnections();
+  };
+
+  private onVisibilityChange = () => {
+    if (!this.closed && document.visibilityState === 'visible') {
+      this.recoverConnections();
+    }
+  };
 
   constructor(map: SharedMapConfig, callbacks: RoomSyncCallbacks) {
     this.map = map;
@@ -242,9 +253,48 @@ export class SharedRoomClient {
       const derived = await deriveRoomKeysFromEditCode(this.map.editCode);
       this.privKey = derived.privKey;
     }
+    window.addEventListener('online', this.onOnline);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.callbacks.onStatusChange(0, SYNC_RELAYS.length);
     for (const url of SYNC_RELAYS) {
       this.connectRelay(url);
+    }
+  }
+
+  /** Called after iOS background wake or train signal recovery */
+  private recoverConnections() {
+    for (const url of SYNC_RELAYS) {
+      const ws = this.sockets.get(url);
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        this.connectRelay(url);
+      } else if (ws.readyState === WebSocket.OPEN) {
+        this.flushOutboxToSocket(ws);
+        try {
+          ws.send(
+            JSON.stringify([
+              'REQ',
+              `lh_w_${Math.random().toString(36).slice(2, 7)}`,
+              { kinds: [KIND_APP_DATA], authors: [this.map.pubKey] },
+            ])
+          );
+        } catch {
+          try {
+            ws.close();
+          } catch {}
+          this.connectRelay(url);
+        }
+      }
+    }
+  }
+
+  private flushOutboxToSocket(ws: WebSocket) {
+    if (ws.readyState !== WebSocket.OPEN || this.pendingOutbox.size === 0) return;
+    for (const ev of this.pendingOutbox.values()) {
+      try {
+        ws.send(JSON.stringify(['EVENT', ev]));
+      } catch {
+        // ignore individual send errors
+      }
     }
   }
 
@@ -265,13 +315,24 @@ export class SharedRoomClient {
 
     this.sockets.set(url, ws);
 
+    // Guard against half-open sockets hanging forever on weak train cellular
+    const connectGuard = window.setTimeout(() => {
+      if (ws.readyState === WebSocket.CONNECTING) {
+        try {
+          ws.close();
+        } catch {}
+      }
+    }, 8000);
+
     ws.onopen = () => {
+      window.clearTimeout(connectGuard);
       if (this.closed) {
         ws.close();
         return;
       }
       this.openRelays.add(url);
       this.callbacks.onStatusChange(this.openRelays.size, SYNC_RELAYS.length);
+      this.flushOutboxToSocket(ws);
       ws.send(
         JSON.stringify([
           'REQ',
@@ -289,7 +350,14 @@ export class SharedRoomClient {
       try {
         const msg = JSON.parse(String(ev.data));
         if (!Array.isArray(msg)) return;
-        if (msg[0] === 'EVENT' && msg[2]) {
+        if (msg[0] === 'OK' && msg[2] === true && typeof msg[1] === 'string') {
+          // Confirmed persisted by at least one relay — clear matching outbox item
+          for (const [dTag, queued] of this.pendingOutbox.entries()) {
+            if (queued.id === msg[1]) {
+              this.pendingOutbox.delete(dTag);
+            }
+          }
+        } else if (msg[0] === 'EVENT' && msg[2]) {
           await this.handleIncomingEvent(msg[2] as NostrEvent);
         }
       } catch {
@@ -298,6 +366,7 @@ export class SharedRoomClient {
     };
 
     ws.onclose = () => {
+      window.clearTimeout(connectGuard);
       this.openRelays.delete(url);
       this.sockets.delete(url);
       if (!this.closed) {
@@ -307,6 +376,7 @@ export class SharedRoomClient {
     };
 
     ws.onerror = () => {
+      window.clearTimeout(connectGuard);
       try {
         ws.close();
       } catch {
@@ -320,7 +390,7 @@ export class SharedRoomClient {
     const timer = window.setTimeout(() => {
       this.reconnectTimers.delete(url);
       this.connectRelay(url);
-    }, 5000);
+    }, 4500);
     this.reconnectTimers.set(url, timer);
   }
 
@@ -357,62 +427,23 @@ export class SharedRoomClient {
     return this.lastCreatedAt;
   }
 
-  private async broadcastEvent(ev: NostrEvent): Promise<number> {
-    const frame = JSON.stringify(['EVENT', ev]);
-    let sent = 0;
+  private broadcastEvent(ev: NostrEvent): void {
+    const dTag = ev.tags.find((t) => t[0] === 'd')?.[1] || ev.id;
+    this.pendingOutbox.set(dTag, ev);
 
+    const frame = JSON.stringify(['EVENT', ev]);
     for (const url of SYNC_RELAYS) {
       const ws = this.sockets.get(url);
       if (ws && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(frame);
-          sent++;
         } catch {
-          // ignore individual relay errors
+          // Will be flushed on reconnect
         }
+      } else {
+        this.connectRelay(url);
       }
     }
-
-    // If no socket was open yet (e.g. just created room), open ephemeral publish connections
-    if (sent === 0) {
-      await Promise.all(
-        SYNC_RELAYS.map(
-          (url) =>
-            new Promise<void>((resolve) => {
-              let ws: WebSocket;
-              try {
-                ws = new WebSocket(url);
-              } catch {
-                resolve();
-                return;
-              }
-              const timer = window.setTimeout(() => {
-                try {
-                  ws.close();
-                } catch {}
-                resolve();
-              }, 4500);
-              ws.onopen = () => {
-                ws.send(frame);
-                sent++;
-                window.setTimeout(() => {
-                  window.clearTimeout(timer);
-                  try {
-                    ws.close();
-                  } catch {}
-                  resolve();
-                }, 400);
-              };
-              ws.onerror = () => {
-                window.clearTimeout(timer);
-                resolve();
-              };
-            })
-        )
-      );
-    }
-
-    return sent;
   }
 
   async publishMapMeta(name: string): Promise<void> {
@@ -432,7 +463,7 @@ export class SharedRoomClient {
       },
       this.privKey
     );
-    await this.broadcastEvent(ev);
+    this.broadcastEvent(ev);
   }
 
   async publishItem(item: LeftItem): Promise<void> {
@@ -464,7 +495,7 @@ export class SharedRoomClient {
       },
       this.privKey
     );
-    await this.broadcastEvent(ev);
+    this.broadcastEvent(ev);
   }
 
   async publishDelete(itemId: string, updatedAt: string): Promise<void> {
@@ -485,34 +516,17 @@ export class SharedRoomClient {
       },
       this.privKey
     );
-    await this.broadcastEvent(ev);
+    this.broadcastEvent(ev);
   }
 
   refresh(): void {
-    const req = JSON.stringify([
-      'REQ',
-      `lh_r_${Math.random().toString(36).slice(2, 7)}`,
-      {
-        kinds: [KIND_APP_DATA],
-        authors: [this.map.pubKey],
-      },
-    ]);
-    for (const url of SYNC_RELAYS) {
-      const ws = this.sockets.get(url);
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        try {
-          ws.send(req);
-        } catch {
-          // ignore
-        }
-      } else {
-        this.connectRelay(url);
-      }
-    }
+    this.recoverConnections();
   }
 
   stop(): void {
     this.closed = true;
+    window.removeEventListener('online', this.onOnline);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     for (const timer of this.reconnectTimers.values()) {
       window.clearTimeout(timer);
     }

@@ -44,6 +44,7 @@ import {
 import { HalftoneEmptyIllustration, HalftoneOrb } from './components/HalftoneArtwork';
 import { MapView, buildClusters } from './components/MapView';
 import { ItemCard } from './components/ItemCard';
+import { safeRandomId } from './imageUtils';
 import type { SharedRoomClient } from './sync/relaySync';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -187,6 +188,8 @@ export const App: React.FC = () => {
     refreshItems();
   }, [refreshItems]);
 
+  const pendingInitialPublishRef = useRef<{ mapId: string; metaName: string; items: LeftItem[] } | null>(null);
+
   // Connect to encrypted relays whenever a shared map is active (lazy-loaded!)
   useEffect(() => {
     if (!activeSharedMap) {
@@ -245,6 +248,16 @@ export const App: React.FC = () => {
       });
       roomClientRef.current = client;
       await client.start();
+
+      // Queue any newly created map metadata & copied items into this live client's outbox immediately
+      const pending = pendingInitialPublishRef.current;
+      if (pending && pending.mapId === activeSharedMap.id) {
+        pendingInitialPublishRef.current = null;
+        await client.publishMapMeta(pending.metaName);
+        for (const item of pending.items) {
+          await client.publishItem(item);
+        }
+      }
     });
 
     return () => {
@@ -267,8 +280,7 @@ export const App: React.FC = () => {
 
   const handleCreateSharedMap = useCallback(
     async (opts: { name: string; myName: string; copyLocal: boolean }) => {
-      const { generateInviteCode, deriveRoomKeysFromEditCode, SharedRoomClient: ClientClass } =
-        await import('./sync/relaySync');
+      const { generateInviteCode, deriveRoomKeysFromEditCode } = await import('./sync/relaySync');
       const code = generateInviteCode();
       const derived = await deriveRoomKeysFromEditCode(code);
 
@@ -288,40 +300,34 @@ export const App: React.FC = () => {
         createdAt: new Date().toISOString(),
       };
 
-      const nextMaps = [newMap, ...sharedMaps.filter((m) => m.id !== newMap.id)];
-      setSharedMaps(nextMaps);
-      saveSharedMaps(nextMaps);
-
-      // Publish map name and optional copied local items immediately
-      const publisher = new ClientClass(newMap, {
-        onStatusChange: () => {},
-        onRemoteItem: () => {},
-        onRemoteDelete: () => {},
-      });
-      await publisher.start();
-      await publisher.publishMapMeta(newMap.name);
-
+      const copied: LeftItem[] = [];
       if (opts.copyLocal) {
         const localItems = itemsRef.current.filter((i) => (i.mapId || 'local') === 'local');
-        const copied: LeftItem[] = [];
         for (const src of localItems) {
           const clone: LeftItem = {
             ...src,
-            id: crypto.randomUUID(),
+            id: safeRandomId(),
             mapId: newMap.id,
             addedBy: opts.myName || src.addedBy,
             updatedAt: new Date().toISOString(),
           };
           copied.push(clone);
           await saveItem(clone);
-          await publisher.publishItem(clone);
         }
         if (copied.length > 0) {
           setItems((prev) => sortItems([...copied, ...prev]));
         }
       }
 
-      publisher.stop();
+      pendingInitialPublishRef.current = {
+        mapId: newMap.id,
+        metaName: newMap.name,
+        items: copied,
+      };
+
+      const nextMaps = [newMap, ...sharedMaps.filter((m) => m.id !== newMap.id)];
+      setSharedMaps(nextMaps);
+      saveSharedMaps(nextMaps);
       handleSelectMap(newMap.id);
     },
     [sharedMaps, handleSelectMap, sortItems]

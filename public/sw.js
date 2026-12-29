@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'lefthere-shell-v8';
+const SHELL_CACHE = 'lefthere-shell-v9';
 const TILE_CACHE = 'lefthere-tiles-v2';
 const FONT_CACHE = 'lefthere-fonts-v1';
 const MAX_CACHED_TILES = 280;
