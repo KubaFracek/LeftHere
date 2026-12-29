@@ -19,6 +19,7 @@ interface ItemCardProps {
   t: Translations;
   isHighlighted?: boolean;
   compact?: boolean;
+  readOnly?: boolean;
   onQuantityDelta: (item: LeftItem, delta: number) => void;
   onToggleStatus: (item: LeftItem) => void;
   onEdit: (item: LeftItem) => void;
@@ -32,6 +33,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(({
   t,
   isHighlighted = false,
   compact = false,
+  readOnly = false,
   onQuantityDelta,
   onToggleStatus,
   onEdit,
@@ -86,6 +88,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(({
               <Calendar size={12} strokeWidth={1.8} />
               {item.dateLeft}
             </span>
+            {item.addedBy && <span className="item-card__author">{item.addedBy}</span>}
           </div>
 
           {!compact && item.address && (
@@ -102,28 +105,34 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(({
 
       {/* Bottom architectural white strip (echoing STILL. PALE. TIDAL.) */}
       <div className="item-card__footer">
-        <div className="qty-stepper" aria-label={t.quantityLabel}>
-          <button
-            type="button"
-            className="qty-stepper__btn"
-            onClick={() => onQuantityDelta(item, -1)}
-            disabled={item.quantity <= 1}
-            title="-1"
-          >
-            <Minus size={13} />
-          </button>
-          <span className="qty-stepper__val">
+        {readOnly ? (
+          <div className="qty-readonly">
             {String(item.quantity).padStart(2, '0')} <small>{t.qtyShort}</small>
-          </span>
-          <button
-            type="button"
-            className="qty-stepper__btn"
-            onClick={() => onQuantityDelta(item, 1)}
-            title="+1"
-          >
-            <Plus size={13} />
-          </button>
-        </div>
+          </div>
+        ) : (
+          <div className="qty-stepper" aria-label={t.quantityLabel}>
+            <button
+              type="button"
+              className="qty-stepper__btn"
+              onClick={() => onQuantityDelta(item, -1)}
+              disabled={item.quantity <= 1}
+              title="-1"
+            >
+              <Minus size={13} />
+            </button>
+            <span className="qty-stepper__val">
+              {String(item.quantity).padStart(2, '0')} <small>{t.qtyShort}</small>
+            </span>
+            <button
+              type="button"
+              className="qty-stepper__btn"
+              onClick={() => onQuantityDelta(item, 1)}
+              title="+1"
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+        )}
 
         <div className="item-card__actions">
           {onShowOnMap && (
@@ -136,30 +145,34 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo(({
               <MapPin size={15} />
             </button>
           )}
-          <button
-            type="button"
-            className={`icon-action ${isTaken ? '' : 'icon-action--ink'}`}
-            onClick={() => onToggleStatus(item)}
-            title={isTaken ? t.restoreActive : t.markTaken}
-          >
-            {isTaken ? <RotateCcw size={15} /> : <Check size={15} />}
-          </button>
-          <button
-            type="button"
-            className="icon-action"
-            onClick={() => onEdit(item)}
-            title={t.edit}
-          >
-            <Pencil size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-action icon-action--danger"
-            onClick={() => onDelete(item)}
-            title={t.delete}
-          >
-            <Trash2 size={15} />
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                className={`icon-action ${isTaken ? '' : 'icon-action--ink'}`}
+                onClick={() => onToggleStatus(item)}
+                title={isTaken ? t.restoreActive : t.markTaken}
+              >
+                {isTaken ? <RotateCcw size={15} /> : <Check size={15} />}
+              </button>
+              <button
+                type="button"
+                className="icon-action"
+                onClick={() => onEdit(item)}
+                title={t.edit}
+              >
+                <Pencil size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-action icon-action--danger"
+                onClick={() => onDelete(item)}
+                title={t.delete}
+              >
+                <Trash2 size={15} />
+              </button>
+            </>
+          )}
         </div>
       </div>
     </article>

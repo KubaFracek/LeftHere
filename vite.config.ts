@@ -16,6 +16,9 @@ export default defineConfig({
           if (id.includes('node_modules/leaflet')) return 'leaflet';
           if (id.includes('node_modules/react')) return 'react-vendor';
           if (id.includes('node_modules/lucide-react')) return 'icons';
+          if (id.includes('node_modules/nostr-tools') || id.includes('node_modules/@noble')) {
+            return 'sync-vendor';
+          }
         },
       },
     },

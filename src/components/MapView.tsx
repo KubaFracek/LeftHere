@@ -13,6 +13,7 @@ interface MapViewProps {
   selectedClusterKey: string | null;
   onSelectClusterKey: (key: string | null) => void;
   focusTarget: { lat: number; lng: number; seq: number } | null;
+  readOnly?: boolean;
   t: Translations;
   onQuantityDelta: (item: LeftItem, delta: number) => void;
   onToggleStatus: (item: LeftItem) => void;
@@ -90,6 +91,7 @@ export const MapView: React.FC<MapViewProps> = ({
   selectedClusterKey,
   onSelectClusterKey,
   focusTarget,
+  readOnly = false,
   t,
   onQuantityDelta,
   onToggleStatus,
@@ -266,20 +268,22 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             <div className="cluster-sheet__header-actions">
-              <button
-                type="button"
-                className="btn-outline-sm"
-                onClick={() =>
-                  onAddAtLocation({
-                    lat: selectedCluster.lat,
-                    lng: selectedCluster.lng,
-                    placeName: selectedCluster.placeName,
-                  })
-                }
-              >
-                <Plus size={13} />
-                <span>{t.addHere}</span>
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="btn-outline-sm"
+                  onClick={() =>
+                    onAddAtLocation({
+                      lat: selectedCluster.lat,
+                      lng: selectedCluster.lng,
+                      placeName: selectedCluster.placeName,
+                    })
+                  }
+                >
+                  <Plus size={13} />
+                  <span>{t.addHere}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-close"
@@ -298,6 +302,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 item={item}
                 t={t}
                 compact
+                readOnly={readOnly}
                 onQuantityDelta={onQuantityDelta}
                 onToggleStatus={onToggleStatus}
                 onEdit={onEdit}
